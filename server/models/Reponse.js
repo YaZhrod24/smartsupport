@@ -21,5 +21,12 @@ export const Reponse = {
       [content, authorRole, ticketId, technicianId, clientId]
     );
     return result.insertId;
+  },
+  async deleteById(id, ticketId) {
+    const [result] = await db().execute(
+      'DELETE FROM MESSAGE WHERE id_message = ? AND id_ticket = ?',
+      [id, ticketId]
+    );
+    return result.affectedRows > 0;
   }
 };

@@ -43,11 +43,16 @@ async function migrateExistingSchema() {
     ['TECHNICIEN', 'password_hash', 'VARCHAR(255) NULL'],
     ['TICKET', 'date_modification', 'TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'],
     ['TICKET', 'statut_classification_ia', "ENUM('pending','completed','unavailable') NOT NULL DEFAULT 'pending'"],
+    ['TICKET', 'prise_en_charge', 'TINYINT(1) NOT NULL DEFAULT 0'],
+    ['TICKET', 'lu_client', 'TINYINT(1) NOT NULL DEFAULT 1'],
+    ['TICKET', 'lu_technicien', 'TINYINT(1) NOT NULL DEFAULT 1'],
     ['MESSAGE', 'auteur_role', "ENUM('client','technician') NOT NULL DEFAULT 'client'"]
   ];
   for (const [table, column, definition] of columns) {
     await ensureColumn(table, column, definition);
   }
+  await pool.query("UPDATE TICKET SET prise_en_charge = 1 WHERE statut <> 'Ouvert' AND prise_en_charge = 0");
+
   for (const [table, column] of [
     ['PRODUIT', 'id_produit'],
     ['CLIENT', 'id_client'],

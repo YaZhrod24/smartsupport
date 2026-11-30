@@ -14,9 +14,11 @@ export const config = {
     password: process.env.DB_PASSWORD || '',
     name: process.env.DB_NAME || 'smartsupport'
   },
+  aiBaseUrl: process.env.AI_BASE_URL?.trim().replace(/\/+$/, '') || '',
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
-  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS || 20000),
+  geminiModel: process.env.GEMINI_MODEL?.trim() || '',
+  aiMcpServer: process.env.AI_MCP_SERVER?.trim() || '',
+  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS || 60000),
   seedStaffName: process.env.SEED_STAFF_NAME || '',
   seedStaffEmail: process.env.SEED_STAFF_EMAIL?.trim().toLowerCase() || '',
   seedStaffPassword: process.env.SEED_STAFF_PASSWORD || ''

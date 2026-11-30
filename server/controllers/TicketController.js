@@ -25,14 +25,30 @@ export async function create(req, res, next) {
     const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
     const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
     const productId = Number(req.body.productId);
+    const productType = typeof req.body.productType === 'string' ? req.body.productType.trim() : '';
+    const productTarget = typeof req.body.productTarget === 'string' ? req.body.productTarget.trim() : '';
+
     if (title.length < 3 || title.length > 160) return res.status(400).json({ error: 'Le titre doit contenir entre 3 et 160 caractères.' });
     if (description.length < 10 || description.length > 10000) return res.status(400).json({ error: 'La description doit contenir entre 10 et 10 000 caractères.' });
     if (!Number.isSafeInteger(productId) || !(await Produit.exists(productId))) return res.status(400).json({ error: 'Choisissez un produit valide.' });
-    const ticket = await Ticket.create({ title, description, clientId: req.user.id, productId });
+    if (productType && (!productTarget || productTarget.length > 120)) {
+      return res.status(400).json({ error: 'Indiquez le nom ou l’adresse de votre site ou serveur (120 caractères max).' });
+    }
+
+    const customProduct = productType && productTarget
+      ? `${productType} — ${productTarget.replace(/[\r\n\]]/g, ' ').trim()}`
+      : '';
+    const storedDescription = customProduct
+      ? `[[PRODUIT:${customProduct}]]\n${description}`
+      : description;
+
+    const ticket = await Ticket.create({ title, description: storedDescription, clientId: req.user.id, productId });
     const [products] = await db().execute('SELECT description AS name FROM PRODUIT WHERE id_produit = ?', [productId]);
+    const productForAi = customProduct || products[0].name;
+
     let classification;
     try {
-      classification = await classifyTicket({ title, description, product: products[0].name });
+      classification = await classifyTicket({ title, description, product: productForAi });
     } catch (error) {
       console.error(`Classification IA indisponible pour le ticket ${ticket.id}: ${error.message}`);
       await Ticket.markClassificationUnavailable(ticket.id);
@@ -59,6 +75,18 @@ async function accessibleTicket(req) {
   if (req.user.role !== 'technician' && Number(ticket.client_id) !== Number(req.user.id)) {
     return { error: { status: 403, message: 'Vous ne pouvez pas consulter ce ticket.' } };
   }
+  if (
+    req.user.role === 'technician' &&
+    Boolean(ticket.is_assigned) &&
+    Number(ticket.technician_id) !== Number(req.user.id)
+  ) {
+    return {
+      error: {
+        status: 403,
+        message: `Ce ticket est déjà pris en charge par ${ticket.technician_name || 'un autre technicien'}.`
+      }
+    };
+  }
   return { ticket };
 }
 
@@ -66,6 +94,9 @@ export async function detail(req, res, next) {
   try {
     const result = await accessibleTicket(req);
     if (result.error) return res.status(result.error.status).json({ error: result.error.message });
+    await Ticket.markAsRead(result.ticket.id, req.user.role);
+    if (req.user.role === 'technician') result.ticket.technician_read = 1;
+    else result.ticket.client_read = 1;
     const messages = await Reponse.listForTicket(result.ticket.id);
     return res.json({ ticket: result.ticket, messages });
   } catch (error) {
@@ -80,13 +111,15 @@ export async function reply(req, res, next) {
     if (result.ticket.status === 'Fermé') return res.status(409).json({ error: 'Ce ticket est fermé et ne peut plus recevoir de message.' });
     const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
     if (!content || content.length > 10000) return res.status(400).json({ error: 'Le message doit contenir entre 1 et 10 000 caractères.' });
+    const technicianId = req.user.role === 'technician' ? req.user.id : result.ticket.technician_id;
     const id = await Reponse.create({
       ticketId: result.ticket.id,
       authorRole: req.user.role,
       clientId: result.ticket.client_id,
-      technicianId: result.ticket.technician_id,
+      technicianId,
       content
     });
+    await Ticket.recordMessageActivity(result.ticket.id, req.user.role, technicianId);
     return res.status(201).json({ id });
   } catch (error) {
     return next(error);
@@ -101,11 +134,37 @@ export async function updateStatus(req, res, next) {
     if (status !== undefined && !statuses.includes(status)) return res.status(400).json({ error: 'Statut invalide.' });
     if (category !== undefined && !categories.includes(category)) return res.status(400).json({ error: 'Catégorie invalide.' });
     if (priority !== undefined && !priorities.includes(priority)) return res.status(400).json({ error: 'Priorité invalide.' });
-    if (status !== undefined) await Ticket.updateStatus(result.ticket.id, status);
+    const technicianId = req.user.role === 'technician' ? req.user.id : null;
+    if (status !== undefined) await Ticket.updateStatus(result.ticket.id, status, technicianId);
     if (category !== undefined || priority !== undefined) {
       await Ticket.updateClassification(result.ticket.id, { category, priority });
     }
     return res.json({ ticket: await Ticket.findById(result.ticket.id) });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function remove(req, res, next) {
+  try {
+    const result = await accessibleTicket(req);
+    if (result.error) return res.status(result.error.status).json({ error: result.error.message });
+    await Ticket.deleteById(result.ticket.id);
+    return res.status(204).end();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function removeMessage(req, res, next) {
+  try {
+    const result = await accessibleTicket(req);
+    if (result.error) return res.status(result.error.status).json({ error: result.error.message });
+    const messageId = Number(req.params.messageId);
+    if (!Number.isSafeInteger(messageId)) return res.status(400).json({ error: 'Identifiant de message invalide.' });
+    const deleted = await Reponse.deleteById(messageId, result.ticket.id);
+    if (!deleted) return res.status(404).json({ error: 'Message introuvable.' });
+    return res.status(204).end();
   } catch (error) {
     return next(error);
   }
