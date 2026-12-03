@@ -877,12 +877,13 @@ textarea {
     text-align: center
 }
 
-.logo {
-    width: 400px;
+.logo-menu {
+    width: 300px;
     height: auto;
+    margin-bottom: 20px
 }
 
 .logo-header {
-    width: 200px;
-    height: auto;
+    width: 180px;
+    height: auto
 }
