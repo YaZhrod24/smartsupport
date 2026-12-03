@@ -34,8 +34,7 @@ async function submit() {
 <template>
   <section class="auth-layout">
     <div class="auth-aside">
-      <div class="brand-mark large">S</div>
-      <p class="eyebrow">Votre espace d’assistance</p>
+      <img class="logo-menu" src="../assets/logo.png" alt="SmartSupport" />
       <h1>Un support clair, du premier message à la solution.</h1>
       <p>Créez et suivez vos demandes en toute simplicité.</p>
     </div>

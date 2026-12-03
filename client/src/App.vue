@@ -19,8 +19,7 @@ async function logout() {
   <div class="app-shell">
     <header v-if="session.user" class="topbar">
       <RouterLink class="brand" :to="session.user.role === 'technician' ? '/technicien' : '/'">
-        <span class="brand-mark">S</span>
-        <span>SmartSupport</span>
+        <img class="logo-header" src="./assets/logo.png" alt="SmartSupport" />
       </RouterLink>
       <nav class="navigation">
         <template v-if="session.user.role === 'technician'">
